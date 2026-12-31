@@ -1205,26 +1205,7 @@ def get_live_status():
 # -------------------------------------------------------------
 # External Datasets & Feasibility Status (Section 18.2)
 # -------------------------------------------------------------
-@app.route("/api/datasets/status", methods=["GET"])
-def get_datasets_status():
-    report = DatasetFeasibilityRegistry.audit_all_datasets()
-    return jsonify(report)
-@app.route("/data/source_manifest.csv", methods=["GET"])
-def download_source_manifest():
-    manifest_path = BASE_DIR / "data" / "source_manifest.csv"
 
-    if not manifest_path.is_file():
-        DatasetFeasibilityRegistry.audit_all_datasets()
-
-    if not manifest_path.is_file():
-        abort(404, description="Source manifest file not found.")
-
-    return send_file(
-        str(manifest_path),
-        as_attachment=True,
-        download_name="source_manifest.csv",
-        mimetype="text/csv",
-    )
 
 @app.route("/api/cases/<case_id>/notes", methods=["POST"])
 def add_case_note(case_id: str):
@@ -1284,5 +1265,39 @@ def trigger_model_training():
         )
     }), 409
 
+@app.route("/data/source_manifest.csv", methods=["GET"])
+def download_source_manifest():
+    try:
+        report = DatasetFeasibilityRegistry.audit_all_datasets()
+
+        csv_content = DatasetFeasibilityRegistry.write_source_manifest_csv(
+            report["datasets"]
+        )
+
+        response = make_response(csv_content)
+        response.headers["Content-Disposition"] = (
+            'attachment; filename="source_manifest.csv"'
+        )
+        response.headers["Content-Type"] = "text/csv; charset=utf-8"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+
+        return response
+
+    except Exception as e:
+        app.logger.exception("Source manifest download failed")
+        return jsonify({"error": str(e)}), 500
+    
+@app.route("/api/datasets/status", methods=["GET"])
+def get_datasets_status():
+    try:
+        report = DatasetFeasibilityRegistry.audit_all_datasets()
+        return jsonify(report), 200
+    except Exception as e:
+        app.logger.exception("Dataset feasibility audit failed")
+        return jsonify({
+            "error": "Dataset feasibility audit failed",
+            "details": str(e)
+        }), 500
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)
+

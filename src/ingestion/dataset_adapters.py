@@ -14,6 +14,7 @@ import os
 import csv
 import json
 import hashlib
+import io
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, timezone
@@ -239,8 +240,11 @@ class DatasetFeasibilityRegistry:
     @classmethod
     def audit_htb_logjammer(cls) -> Dict[str, Any]:
         htb_dir = EXTERNAL_DATA_DIR / "htb"
-        htb_dir.mkdir(parents=True, exist_ok=True)
-        files = [f for f in htb_dir.glob("*.*") if not f.name.startswith(".")]
+        files = (
+            [f for f in htb_dir.glob("*.*") if not f.name.startswith(".")]
+            if htb_dir.is_dir()
+            else []
+        )
 
         status = "PENDING_USER_FILE"
         row_count = 0
@@ -326,8 +330,11 @@ class DatasetFeasibilityRegistry:
     @classmethod
     def audit_dfrws(cls) -> Dict[str, Any]:
         dfrws_dir = EXTERNAL_DATA_DIR / "dfrws"
-        dfrws_dir.mkdir(parents=True, exist_ok=True)
-        files = [f for f in dfrws_dir.glob("*.*") if not f.name.startswith(".")]
+        files = (
+            [f for f in dfrws_dir.glob("*.*") if not f.name.startswith(".")]
+            if dfrws_dir.is_dir()
+            else []
+        )
 
         status = "PENDING_USER_FILE"
         sha256 = None
@@ -396,8 +403,11 @@ class DatasetFeasibilityRegistry:
     @classmethod
     def audit_silrad(cls) -> Dict[str, Any]:
         silrad_dir = EXTERNAL_DATA_DIR / "silrad"
-        silrad_dir.mkdir(parents=True, exist_ok=True)
-        files = [f for f in silrad_dir.glob("*.*") if not f.name.startswith(".")]
+        files = (
+            [f for f in silrad_dir.glob("*.*") if not f.name.startswith(".")]
+            if silrad_dir.is_dir()
+            else []
+        )
 
         status = "PENDING_USER_FILE"
         sha256 = None
@@ -513,8 +523,8 @@ class DatasetFeasibilityRegistry:
 
     @classmethod
     def write_source_manifest_csv(cls, datasets: List[Dict[str, Any]]):
-        """Write data/source_manifest.csv adhering to Section 18.3 requirements."""
-        SOURCE_MANIFEST_CSV.parent.mkdir(parents=True, exist_ok=True)
+        """Generate source manifest CSV in memory without filesystem writes."""
+
         fieldnames = [
             "dataset_name",
             "provenance",
@@ -530,24 +540,27 @@ class DatasetFeasibilityRegistry:
             "feasibility_status",
         ]
 
-        with open(SOURCE_MANIFEST_CSV, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            for d in datasets:
-                writer.writerow({
-                    "dataset_name": d["name"],
-                    "provenance": d["provenance"],
-                    "original_link_or_source": d["official_url"],
-                    "license_access_conditions": d["license_terms"],
-                    "download_date": d.get("download_date", "UNKNOWN"),
-                    "sha256_hash": d["sha256_checksum"] or "PENDING_FILE_DEPOSIT",
-                    "file_format": d["format"],
-                    "row_count": d["records_count"],
-                    "label_availability": d["label_availability"],
-                    "class_distribution": d["class_distribution"],
-                    "usage_role": d["role"],
-                    "feasibility_status": d["feasibility_status"],
-                })
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer.writeheader()
+
+        for d in datasets:
+            writer.writerow({
+                "dataset_name": d["name"],
+                "provenance": d["provenance"],
+                "original_link_or_source": d["official_url"],
+                "license_access_conditions": d["license_terms"],
+                "download_date": d.get("download_date", "UNKNOWN"),
+                "sha256_hash": d["sha256_checksum"] or "PENDING_FILE_DEPOSIT",
+                "file_format": d["format"],
+                "row_count": d["records_count"],
+                "label_availability": d["label_availability"],
+                "class_distribution": d["class_distribution"],
+                "usage_role": d["role"],
+                "feasibility_status": d["feasibility_status"],
+            })
+
+        return output.getvalue()
 
 class ExternalDatasetAdapter:
     """
